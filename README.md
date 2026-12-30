@@ -4,9 +4,9 @@ Draw lines, bend gradients. Every line you draw restarts the gradient wherever i
 
 **[Try it at namepending.se/tools/wdib](https://namepending.se/tools/wdib/)**
 
-[![A preview of the walkthrough: lines restart a gradient, then a marble head is drawn in gradients, moves and changes colour](docs/walkthrough.webp)](docs/walkthrough.mp4)
+[![A preview of the walkthrough: lines restart a gradient, then a marble head is drawn in gradients, moves and changes colour](docs/walkthrough.webp)](https://cdn.jsdelivr.net/gh/jbmathisen/whydoibother@c366462/docs/walkthrough.mp4)
 
-[Watch the 30-second walkthrough with sound](docs/walkthrough.mp4)
+[Watch the 30-second walkthrough with sound](https://cdn.jsdelivr.net/gh/jbmathisen/whydoibother@c366462/docs/walkthrough.mp4)
 
 ## Credit
 
