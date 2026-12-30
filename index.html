@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; base-uri 'none'; form-action 'none'">
+<title>Why do I bother</title>
+<meta name="description" content="Draw lines, bend gradients. A free browser tool for gradient art, riso plates and looping video.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="stage" id="stage">
+  <div class="art" id="art">
+    <canvas id="canvas" role="img" aria-label="Your gradient artwork"></canvas>
+    <svg id="overlay" aria-hidden="true"></svg>
+  </div>
+  <p class="hint" id="hint">Draw anywhere. Every line restarts the gradient.</p>
+  <div class="tools" role="toolbar" aria-label="Drawing tools">
+    <button data-tool="select" title="Select and move (V)" aria-label="Select and move"><svg viewBox="0 0 20 20"><path d="M5 3l11 7-5 1.2L8.5 16z"/></svg></button>
+    <button data-tool="draw" title="Draw freehand (D)" aria-label="Draw freehand"><svg viewBox="0 0 20 20"><path d="M2.5 13c3-9 5-9 6-4s3 6 9-3"/></svg></button>
+    <button data-tool="line" title="Line (L)" aria-label="Line"><svg viewBox="0 0 20 20"><path d="M4 16L16 4"/></svg></button>
+    <button data-tool="ellipse" title="Ellipse (O)" aria-label="Ellipse"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/></svg></button>
+    <button data-tool="rect" title="Rectangle (R)" aria-label="Rectangle"><svg viewBox="0 0 20 20"><path d="M4 5h12v10H4z"/></svg></button>
+    <button id="addText" title="Add text (T)" aria-label="Add text"><svg viewBox="0 0 20 20"><path d="M4 5h12M10 5v11"/></svg></button>
+    <button id="addFile" title="Trace an SVG or image (I)" aria-label="Trace an SVG or image"><svg viewBox="0 0 20 20"><path d="M3.5 4.5h13v11h-13zM4 14l4-4 3 3 2-2 3 3"/></svg></button>
+    <span class="gap"></span>
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 20 20"><path d="M7 4L3.5 7.5 7 11M4 7.5h7.5a4 4 0 010 8H8"/></svg></button>
+    <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 20 20"><path d="M13 4l3.5 3.5L13 11M16 7.5H8.5a4 4 0 000 8H12"/></svg></button>
+    <button id="remove" title="Delete selected line (Delete)" aria-label="Delete selected line"><svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.6L14 6"/></svg></button>
+  </div>
+</main>
+
+<aside class="panel" aria-label="Settings">
+  <div class="scroll">
+    <h1 aria-label="Why do I bother"><canvas id="logo" width="592" height="120" aria-hidden="true"></canvas></h1>
+
+    <button id="surprise" class="wide" title="New random picture (S)">Surprise me</button>
+
+    <section>
+      <div class="head"><h2>Colour</h2><button id="shuffle" class="text" title="New random colours (C)">Shuffle colours</button></div>
+      <div class="ramp" id="ramp"><div class="bar" id="bar" title="Click to add a colour"></div></div>
+      <div class="row stop">
+        <input type="color" id="stopColor" aria-label="Selected colour">
+        <input type="text" id="stopHex" maxlength="7" spellcheck="false" aria-label="Selected colour as hex">
+        <button id="stopFlip" class="text">Reverse</button>
+        <button id="stopRemove" class="text">Remove</button>
+      </div>
+      <div class="palettes" id="palettes"></div>
+      <label class="row">Blend
+        <select data-key="space"><option value="oklab">Smooth</option><option value="oklch">Vivid</option><option value="srgb">Classic RGB</option></select>
+      </label>
+    </section>
+
+    <section>
+      <h2>Gradient</h2>
+      <div class="seg" role="radiogroup" aria-label="Gradient shape">
+        <label><input type="radio" name="mode" value="linear" data-key="mode">Straight</label>
+        <label><input type="radio" name="mode" value="radial" data-key="mode">Rays</label>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="What happens at a line">
+        <label><input type="radio" name="fold" value="restart" data-key="fold">Restart at line</label>
+        <label><input type="radio" name="fold" value="mirror" data-key="fold">Fold at line</label>
+      </div>
+      <div data-when="linear"><label class="range">Angle <output></output><input type="range" min="-180" max="180" step="1" data-key="angle" data-unit="°"></label></div>
+      <p class="note" data-when="radial">Drag the cross on the canvas to move the centre.</p>
+      <label class="range">Balance <output></output><input type="range" min="-100" max="100" data-key="bias"></label>
+      <label class="range">Repeats <output></output><input type="range" min="1" max="12" data-key="repeats" data-unit="×"></label>
+      <label class="range">Steps <output></output><input type="range" min="0" max="16" data-key="steps" data-zero="Smooth"></label>
+      <label class="row">Symmetry
+        <select data-key="sym"><option value="none">Off</option><option value="x">Left and right</option><option value="y">Top and bottom</option><option value="xy">All four corners</option><option value="r2">Turn × 2</option><option value="r3">Turn × 3</option><option value="r4">Turn × 4</option><option value="r5">Turn × 5</option><option value="r6">Turn × 6</option><option value="r8">Turn × 8</option></select>
+      </label>
+    </section>
+
+    <section>
+      <h2>Print</h2>
+      <label class="range">Grain <output></output><input type="range" min="0" max="100" data-key="grain" data-zero="Off"></label>
+      <label class="range">Grain size <output></output><input type="range" min="1" max="8" step="0.5" data-key="grainSize" data-unit=" px"></label>
+      <label class="row check">Overprint inks <input type="checkbox" data-key="overprint"></label>
+      <div data-when="overprint">
+        <label class="row">Paper <input type="color" data-key="paper"></label>
+        <label class="range">Misprint <output></output><input type="range" min="0" max="40" data-key="shift" data-unit=" px" data-zero="Off"></label>
+      </div>
+    </section>
+
+    <section>
+      <div class="head"><h2>Motion</h2><button id="play" class="text" title="Play or stop (Space)">Play</button></div>
+      <label class="range">Flow <output></output><input type="range" min="0" max="4" data-key="flow" data-zero="Off"></label>
+      <label class="range">Wobble <output></output><input type="range" min="0" max="100" data-key="wobble" data-zero="Off"></label>
+      <div data-when="linear"><label class="range">Sway <output></output><input type="range" min="0" max="90" data-key="sway" data-unit="°" data-zero="Off"></label></div>
+      <label class="range">Loop length <output></output><input type="range" min="2" max="20" data-key="secs" data-unit=" s"></label>
+    </section>
+
+    <section>
+      <h2>Canvas</h2>
+      <label class="row">Size
+        <select id="preset"><option value="">Custom</option><option value="1200x1200">Square</option><option value="1080x1350">Portrait post</option><option value="1080x1920">Phone / story</option><option value="1920x1080">Widescreen</option><option value="2480x3508">A4 at 300 dpi</option><option value="3508x4961">A3 at 300 dpi</option></select>
+      </label>
+      <div class="row size">
+        <input type="number" id="width" min="64" max="8000" aria-label="Width in pixels"><span>×</span><input type="number" id="height" min="64" max="8000" aria-label="Height in pixels">
+        <button id="clear" class="text">Clear lines</button>
+      </div>
+      <div class="row files"><button id="save" class="text">Save project</button><button id="open" class="text">Open project</button></div>
+    </section>
+
+    <footer>
+      <p>Idea and original build: <a href="https://gradientor.afterimage.cc/" target="_blank" rel="noopener">Gradientor</a> by Anatolii Grashchenko. I’m merely responding to the social media comments.</p>
+    </footer>
+  </div>
+
+  <div class="export">
+    <div class="row">
+      <button id="png" class="primary">Download PNG</button>
+      <select id="scale" aria-label="PNG size"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
+    </div>
+    <div class="three"><button id="video">Video loop</button><button id="riso">Riso plates</button><button id="share">Copy link</button></div>
+  </div>
+</aside>
+
+<dialog id="textDialog">
+  <form method="dialog" id="textForm">
+    <label for="textValue">Text</label>
+    <textarea id="textValue" rows="2" maxlength="80"></textarea>
+    <label class="row">Font <select id="textFont"><option value="sans">Heavy sans</option><option value="condensed">Condensed</option><option value="serif">Serif</option><option value="mono">Mono</option></select></label>
+    <div class="row end"><button value="cancel" formnovalidate>Cancel</button><button value="add" class="primary">Add text</button></div>
+  </form>
+</dialog>
+<input type="file" id="file" accept=".svg,.json,image/*" hidden>
+<div class="toast" id="toast" role="status"></div>
+<noscript>This tool needs JavaScript.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

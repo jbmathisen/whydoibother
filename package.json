@@ -1,0 +1,11 @@
+{
+  "name": "whydoibother",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Draw lines, bend gradients. A browser tool for making gradient art.",
+  "type": "module",
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node --test"
+  }
+}
