@@ -10,7 +10,7 @@ Idea and original build: **Anatolii Grashchenko**, who made [Gradientor](https:/
 
 This version is written from scratch and shares no code with the original.
 
-The core idea is all his: draw a line and the gradient starts over. Freehand drawing, slant, grain, overprint, SVG plotting and riso export were in Gradientor first. What this version adds:
+The core idea is all Anatolii's: draw a line and the gradient starts over. Freehand drawing, slant, grain, overprint, SVG plotting and riso export were in Gradientor first. What this version adds:
 
 - **Portraits** from a photo
 - **Motion** that loops, with video export
