@@ -106,15 +106,3 @@ export function surprise(state, rnd = Math.random) {
     ...made,
   };
 }
-
-export function opening(state) {
-  const { w, h } = state;
-  return {
-    shapes: [
-      wave(w, h, h * 0.36, h * 0.09, 0.8, 0.4),
-      shape(ellipseSub(w * 0.62, h * 0.34, w * 0.2, w * 0.2)),
-      wave(w, h, h * 0.58, h * 0.08, 1.0, 2.2),
-      wave(w, h, h * 0.78, h * 0.06, 0.9, 4.4),
-    ],
-  };
-}

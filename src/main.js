@@ -3,7 +3,7 @@ import { Renderer } from './renderer.js';
 import { Store, defaults, sanitize, encodeLink, decodeLink, serialize, newId, LIMITS } from './state.js';
 import { bounds, fitShape, flatten, mapShape, shapeDist, simplify } from './geometry.js';
 import { PALETTES, cssRamp, paletteTint, ramp, randomPalette, rgbToHex, spread } from './color.js';
-import { surprise, opening, ellipseSub } from './compose.js';
+import { surprise, ellipseSub } from './compose.js';
 import { traceImage, traceSvg, traceText } from './trace.js';
 import { lightCopy, loadPhoto, onSubject, packPhoto, panned, whenPhotoReady, zoomFor } from './portrait.js';
 import { download, fitsScale, projectFile, recordLoop, risoZip, toPng } from './export.js';
@@ -34,8 +34,9 @@ let view = { w: 1, h: 1 }; // canvas size in CSS pixels
 let dirty = false;
 const narrow = matchMedia('(max-width: 760px)');
 
-const fresh = () => ({ ...defaults(), ...opening(defaults()) });
-const store = new Store(fresh(), changed);
+const store = new Store(defaults(), changed);
+const isBlank = (s) => !s.shapes.length && !s.photo;
+let lastPicture = null; // the picture from the previous visit
 
 // ---------------------------------------------------------------- drawing the screen
 
@@ -424,6 +425,7 @@ function syncPanel() {
   $('dropPhoto').disabled = !s.photo;
   for (const b of $('busts').children) b.setAttribute('aria-pressed', !!s.photo && b.photo === s.photo);
   $('clear').disabled = !s.shapes.length;
+  $('openLast').hidden = !lastPicture || !isBlank(s);
   for (const b of document.querySelectorAll('[data-tiles] button')) {
     const [key, v] = Object.entries(b.patch)[0];
     b.setAttribute('aria-pressed', s[key] === v);
@@ -835,6 +837,8 @@ function toast(text) {
 let saveTimer;
 function save() {
   clearTimeout(saveTimer);
+  // A blank canvas never replaces the last picture.
+  if (isBlank(store.saved)) return;
   saveTimer = setTimeout(() => {
     try {
       localStorage.setItem(SAVE_KEY, serialize(store.saved));
@@ -902,14 +906,20 @@ async function load() {
       toast('That link is damaged or incomplete.');
     }
   }
+  return defaults();
+}
+
+function readLast() {
   try {
     const saved = localStorage.getItem(SAVE_KEY);
-    if (saved) return sanitize(JSON.parse(saved));
+    const s = saved && sanitize(JSON.parse(saved));
+    if (s && !isBlank(s)) return s;
   } catch {
-    // Fall through to a new document.
+    // Nothing usable was saved.
   }
-  return fresh();
+  return null;
 }
+$('openLast').onclick = () => store.commit(lastPicture);
 
 // One tooltip for the tool rail, outside it so nothing clips it.
 const tip = document.createElement('div');
@@ -935,10 +945,13 @@ narrow.addEventListener('change', syncStops);
 showTab('colour');
 setTool('draw');
 new ResizeObserver(layout).observe(stage);
+lastPicture = readLast();
 const start = await load();
 store.state = store.saved = start;
 changed(false);
 drawTiles();
 addEventListener('hashchange', async () => {
-  if (location.hash.startsWith('#z=')) store.commit(await load());
+  if (!location.hash.startsWith('#z=')) return;
+  const s = await load();
+  if (!isBlank(s)) store.commit(s);
 });

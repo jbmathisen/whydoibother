@@ -58,6 +58,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round
 .quiet { min-height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--stage-text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .quiet:hover { background: light-dark(#0001, #fff2); }
 .quiet svg { width: 18px; }
+.quiet i { font-style: normal; }
 .i-stop, .playing .i-play { display: none; }
 .playing .i-stop { display: inline; }
 
@@ -175,7 +176,9 @@ textarea { width: 100%; padding: 10px; resize: vertical; }
   h1, .hint { display: none; }
   .knob, .knob:hover, .knob[aria-pressed="true"] { left: auto; top: 6px; width: 24px; height: 32px; margin: 0 0 0 -12px; }
   .knob[aria-pressed="true"] { top: 2px; }
-  .under-art { bottom: 4px; }
+  .under-art { bottom: 4px; gap: 0; }
+  .quiet { padding: 0 8px; gap: 5px; white-space: nowrap; }
+  .quiet i { display: none; }
   .scroll { padding: 14px 16px; }
   .foot { padding: 8px 16px 10px; }
   #exportMenu { left: 16px; right: 16px; width: auto; bottom: 66px; }
