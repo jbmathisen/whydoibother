@@ -1,7 +1,7 @@
 // The document: defaults, validation, undo history and share links.
 import { spread, PALETTES } from './color.js';
 
-export const LIMITS = { shapes: 400, subs: 3000, numbers: 160000, stops: 8, size: 8000 };
+export const LIMITS = { shapes: 400, subs: 3000, numbers: 160000, stops: 8, size: 8000, photo: 1.5e6 };
 
 // [default, min, max, whole numbers only]
 export const NUMBERS = {
@@ -20,21 +20,35 @@ export const NUMBERS = {
   sway: [0, 0, 90],
   wobble: [0, 0, 100],
   secs: [6, 2, 20, true],
+  // Portrait. photoX and photoY are the point of the photo at the middle of the canvas.
+  zoom: [100, 100, 350],
+  photoX: [0.5, 0, 1],
+  photoY: [0.45, 0, 1],
+  simplify: [55, 0, 100],
+  levels: [3, 2, 16, true],
+  detail: [55, 0, 100],
+  shade: [80, 0, 100],
+  backdrop: [25, 0, 100],
+  relief: [45, 0, 100],
+  lines: [72, 8, 160, true],
 };
 
 export const CHOICES = {
   mode: ['linear', 'radial'],
   space: ['oklab', 'oklch', 'srgb'],
   fold: ['restart', 'mirror'],
+  style: ['contours', 'planes', 'flat', 'lines'],
+  behind: ['art', 'plain'],
   sym: ['none', 'x', 'y', 'xy', 'r2', 'r3', 'r4', 'r5', 'r6', 'r8'],
 };
 
+const JPEG = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
 const HEX = /^#[0-9a-f]{6}$/;
 let nextId = 1;
 export const newId = () => nextId++;
 
 export function defaults() {
-  const s = { overprint: false, paper: '#f7f3e8', stops: spread(PALETTES[0].c), shapes: [] };
+  const s = { photo: '', cutout: true, negative: false, overprint: false, paper: '#f7f3e8', stops: spread(PALETTES[0].c), shapes: [] };
   for (const k in NUMBERS) s[k] = NUMBERS[k][0];
   for (const k in CHOICES) s[k] = CHOICES[k][0];
   return s;
@@ -53,6 +67,9 @@ export function sanitize(raw) {
   }
   for (const k in CHOICES) if (CHOICES[k].includes(raw[k])) s[k] = raw[k];
   s.overprint = raw.overprint === true;
+  s.cutout = raw.cutout !== false;
+  s.negative = raw.negative === true;
+  if (typeof raw.photo === 'string' && raw.photo.length <= LIMITS.photo && JPEG.test(raw.photo)) s.photo = raw.photo;
   if (HEX.test(raw.paper)) s.paper = raw.paper;
   if (Array.isArray(raw.stops)) {
     const stops = raw.stops

@@ -2,9 +2,10 @@
 import { Renderer } from './renderer.js';
 import { Store, defaults, sanitize, encodeLink, decodeLink, serialize, newId, LIMITS } from './state.js';
 import { bounds, fitShape, flatten, mapShape, shapeDist, simplify } from './geometry.js';
-import { PALETTES, cssRamp, ramp, randomPalette, rgbToHex, spread } from './color.js';
+import { PALETTES, cssRamp, paletteTint, ramp, randomPalette, rgbToHex, spread } from './color.js';
 import { surprise, opening, ellipseSub } from './compose.js';
 import { traceImage, traceSvg, traceText } from './trace.js';
+import { lightCopy, loadPhoto, onSubject, packPhoto, panned, whenPhotoReady, zoomFor } from './portrait.js';
 import { download, fitsScale, projectFile, recordLoop, risoZip, toPng } from './export.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,6 +32,7 @@ let phase = 0;
 let busy = false; // exporting: the canvas belongs to the exporter
 let view = { w: 1, h: 1 }; // canvas size in CSS pixels
 let dirty = false;
+const narrow = matchMedia('(max-width: 760px)');
 
 const fresh = () => ({ ...defaults(), ...opening(defaults()) });
 const store = new Store(fresh(), changed);
@@ -41,34 +43,56 @@ function changed(final) {
   const s = store.state;
   if (!s.shapes.some((x) => x.id === selected)) selected = null;
   stop = Math.min(stop, s.stops.length - 1);
+  renderer.draft = !final;
   layout();
   syncPanel();
-  if (final) save();
+  if (final) {
+    save();
+    drawTiles();
+  }
 }
 
-let logoStops = null;
-let logoSpace = null;
-let logoState = null;
+// Tiles show the visitor's own picture with one option changed. They get their own small renderer.
+const thumbs = new Renderer(document.createElement('canvas'));
+thumbs.draft = true;
 
-function drawLogo(s) {
-  if (logoStops === s.stops && logoSpace === s.space) return;
-  logoStops = s.stops;
-  logoSpace = s.space;
-  const logo = $('logo');
-  const { width: w, height: h } = logo;
-  if (!logoState) {
-    const shape = { id: 0, subs: traceText('why do i bother', 'condensed') };
-    logoState = { ...defaults(), w, h, grain: 14, shapes: [fitShape(shape, w, h, 0.92)] };
-  }
-  renderer.render({ ...logoState, stops: s.stops, space: s.space }, w, h);
-  logo.getContext('2d').drawImage(renderer.canvas, 0, 0);
+function drawTile(button, patch) {
+  const out = button.querySelector('canvas');
+  const s = { ...store.state, ...patch };
+  const k = Math.max(out.width / s.w, out.height / s.h);
+  const [w, h] = [Math.max(1, Math.round(s.w * k)), Math.max(1, Math.round(s.h * k))];
+  thumbs.render({ ...s, grain: s.grain * 0.35, shift: s.shift * 1.5 }, w, h);
+  out.getContext('2d').drawImage(thumbs.canvas, (out.width - w) / 2, (out.height - h) / 2);
+}
+
+let tilesQueued = false;
+function drawTiles() {
+  if (tilesQueued) return;
+  tilesQueued = true;
+  requestAnimationFrame(() => {
+    tilesQueued = false;
+    for (const b of document.querySelectorAll('section:not([hidden]) .tiles button')) {
+      if (b.closest('[hidden]')) continue;
+      drawTile(b, b.patch);
+    }
+  });
+}
+
+function tile(label, patch, small, onclick) {
+  const b = document.createElement('button');
+  const c = document.createElement('canvas');
+  c.width = small ? 104 : 264;
+  c.height = small ? 104 : 132;
+  b.append(c, label);
+  b.patch = patch;
+  b.onclick = onclick;
+  return b;
 }
 
 function paint() {
   dirty = false;
   if (busy) return;
   const s = store.state;
-  drawLogo(s);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   renderer.render(s, Math.max(1, Math.round(view.w * dpr)), Math.max(1, Math.round(view.h * dpr)), {
     phase: playing ? phase : 0,
@@ -85,8 +109,8 @@ function layout() {
   const s = store.state;
   const box = stage.getBoundingClientRect();
   const small = box.width < 520;
-  const pad = small ? 12 : 44;
-  const foot = small ? 58 : 80;
+  const pad = small ? 10 : 40;
+  const foot = small ? 46 : 60;
   const k = Math.max(0.01, Math.min((box.width - pad * 2) / s.w, (box.height - pad - foot) / s.h));
   view = { w: s.w * k, h: s.h * k };
   art.style.width = `${view.w}px`;
@@ -116,7 +140,8 @@ function setPlaying(on) {
     playing = true;
     requestAnimationFrame(tick);
   } else playing = on;
-  $('play').textContent = playing ? 'Stop' : 'Play';
+  $('play').classList.toggle('playing', playing);
+  $('play').querySelector('span').textContent = playing ? 'Stop' : 'Play';
   drawOverlay();
   redraw();
 }
@@ -153,7 +178,7 @@ function drawOverlay() {
     const d = pathData(shape);
     if (shape.id === selected || shape.id === hovered) {
       overlay.append(svg('path', { d, class: 'under' }), svg('path', { d, class: 'over' }));
-    } else overlay.append(svg('path', { d, class: 'faint' }));
+    } else if (!s.photo) overlay.append(svg('path', { d, class: 'faint' }));
   }
   const active = s.shapes.find((x) => x.id === selected);
   if (active) {
@@ -196,6 +221,7 @@ function docPoint(e) {
 }
 
 function shapeAt(x, y) {
+  if (onSubject(store.state, x, y)) return null; // lines run behind the head
   let best = null;
   let near = 10 * unit();
   for (const shape of store.state.shapes) {
@@ -308,6 +334,7 @@ function startSelecting([x0, y0]) {
   }
   const hit = shapeAt(x0, y0);
   select(hit?.id ?? null);
+  if (!hit && s.photo) return { move: ([x, y]) => store.set(panned(s, x - x0, y - y0)), end };
   if (!hit) return null;
   return {
     move: ([x, y]) => store.set(replaceShape(mapShape(hit, (p, q) => [p + x - x0, q + y - y0]))),
@@ -316,7 +343,7 @@ function startSelecting([x0, y0]) {
 }
 
 stage.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || drag || busy || e.target.closest('.tools')) return;
+  if (e.button !== 0 || drag || busy || e.target.closest('.under-art')) return;
   document.activeElement?.blur?.();
   if (playing) setPlaying(false);
   const point = docPoint(e);
@@ -364,30 +391,47 @@ function addShape(subs, fraction) {
 
 // ---------------------------------------------------------------- panel
 
+const WHEN = {
+  linear: (s) => s.mode === 'linear',
+  radial: (s) => s.mode === 'radial',
+  overprint: (s) => s.overprint,
+  photo: (s) => s.photo,
+  nophoto: (s) => !s.photo,
+  cutout: (s) => s.cutout,
+  levels: (s) => s.style !== 'lines',
+  lines: (s) => s.style === 'lines',
+  shade: (s) => s.style !== 'flat',
+};
+
 function syncPanel() {
   const s = store.state;
   for (const el of document.querySelectorAll('[data-key]')) {
     const v = s[el.dataset.key];
-    if (el.type === 'radio') el.checked = el.value === v;
-    else if (el.type === 'checkbox') el.checked = v;
-    else if (el.value !== String(v)) el.value = v;
+    if (el.value !== String(v)) el.value = v;
     if (el.type === 'range') {
       const text = v === 0 && el.dataset.zero ? el.dataset.zero : `${Math.round(v * 10) / 10}${el.dataset.unit ?? ''}`;
       el.parentElement.querySelector('output').textContent = text;
+      el.style.setProperty('--at', `${((v - el.min) / (el.max - el.min)) * 100}%`);
     }
   }
   for (const el of document.querySelectorAll('[data-when]')) {
-    const w = el.dataset.when;
-    el.hidden = w === 'overprint' ? !s.overprint : s.mode !== w;
+    el.hidden = !WHEN[el.dataset.when](s);
   }
   $('undo').disabled = !store.past.length;
   $('redo').disabled = !store.future.length;
   $('remove').disabled = selected === null;
+  stage.toggleAttribute('data-photo', !!s.photo);
+  $('dropPhoto').disabled = !s.photo;
+  for (const b of $('busts').children) b.setAttribute('aria-pressed', !!s.photo && b.photo === s.photo);
   $('clear').disabled = !s.shapes.length;
+  for (const b of document.querySelectorAll('[data-tiles] button')) {
+    const [key, v] = Object.entries(b.patch)[0];
+    b.setAttribute('aria-pressed', s[key] === v);
+  }
   $('width').value = s.w;
   $('height').value = s.h;
-  const size = `${s.w}x${s.h}`;
-  $('preset').value = [...$('preset').options].some((o) => o.value === size) ? size : '';
+  $('sizeButton').textContent = `${s.w} × ${s.h}`;
+  for (const b of $('sizes').children) b.setAttribute('aria-pressed', b.dataset.size === `${s.w}x${s.h}`);
   for (const o of $('scale').options) o.disabled = !fitsScale(s, Number(o.value), renderer.maxSize);
   if ($('scale').selectedOptions[0]?.disabled) $('scale').value = '1';
   syncStops();
@@ -395,7 +439,11 @@ function syncPanel() {
 
 function syncStops() {
   const { stops, space } = store.state;
-  $('bar').style.background = cssRamp(stops, space);
+  const across = narrow.matches;
+  $('bar').style.background = cssRamp(stops, space, 24, across ? '90deg' : '180deg');
+  const { hue, strength } = paletteTint(stops);
+  document.documentElement.style.setProperty('--h', hue);
+  document.documentElement.style.setProperty('--k', strength.toFixed(2));
   const box = $('ramp');
   const knobs = box.querySelectorAll('.knob');
   for (let i = knobs.length; i < stops.length; i++) {
@@ -406,11 +454,15 @@ function syncStops() {
   }
   for (let i = stops.length; i < knobs.length; i++) knobs[i].remove();
   box.querySelectorAll('.knob').forEach((b, i) => {
-    b.style.left = `${stops[i].p * 100}%`;
+    // Keep the end tabs fully inside the strip.
+    const at = `calc(${stops[i].p * 100}% + ${(0.5 - stops[i].p) * 32}px)`;
+    b.style.left = across ? at : '';
+    b.style.top = across ? '' : at;
     b.style.background = stops[i].c;
     b.setAttribute('aria-pressed', i === stop);
     b.setAttribute('aria-label', `Colour ${i + 1}, ${stops[i].c}, at ${Math.round(stops[i].p * 100)}%. Arrow keys move it.`);
   });
+  $('stopName').textContent = `Colour ${stop + 1} of ${stops.length}`;
   $('stopColor').value = stops[stop].c;
   if (document.activeElement !== $('stopHex')) $('stopHex').value = stops[stop].c;
   $('stopRemove').disabled = stops.length <= 2;
@@ -438,7 +490,9 @@ function removeStop() {
 $('ramp').addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   const box = $('ramp').getBoundingClientRect();
-  const where = (ev) => Math.min(1, Math.max(0, (ev.clientX - box.left) / box.width));
+  const across = narrow.matches;
+  const along = (ev) => (across ? ev.clientX - box.left : ev.clientY - box.top);
+  const where = (ev) => Math.min(1, Math.max(0, (along(ev) - 16) / ((across ? box.width : box.height) - 32)));
   const knob = e.target.closest('.knob');
   if (knob) stop = Number(knob.dataset.i);
   else if (e.target === $('bar')) {
@@ -454,12 +508,13 @@ $('ramp').addEventListener('pointerdown', (e) => {
     store.set({ stops: [...stops.slice(0, at), { c, p }, ...stops.slice(at)] });
   } else return;
   syncStops();
+  showTab('colour');
   const box2 = $('ramp');
   box2.setPointerCapture(e.pointerId);
-  const from = e.clientX;
+  const from = along(e);
   let moved = false;
   const move = (ev) => {
-    if (!moved && Math.abs(ev.clientX - from) < 3) return;
+    if (!moved && Math.abs(along(ev) - from) < 3) return;
     moved = true;
     moveStop(where(ev));
   };
@@ -481,7 +536,7 @@ $('ramp').addEventListener('focusin', (e) => {
 });
 $('ramp').addEventListener('keydown', (e) => {
   if (!e.target.matches('.knob')) return;
-  const by = { ArrowLeft: -0.01, ArrowRight: 0.01 }[e.key];
+  const by = { ArrowLeft: -0.01, ArrowUp: -0.01, ArrowRight: 0.01, ArrowDown: 0.01 }[e.key];
   if (by) {
     e.preventDefault();
     moveStop(store.state.stops[stop].p + by * (e.shiftKey ? 5 : 1));
@@ -510,26 +565,67 @@ $('stopFlip').onclick = () => {
 const shuffle = () => store.commit({ stops: randomPalette(store.state.stops.length) });
 $('shuffle').onclick = shuffle;
 for (const { name, c } of PALETTES) {
-  const b = document.createElement('button');
-  b.title = name;
-  b.setAttribute('aria-label', `${name} palette`);
-  b.style.background = cssRamp(spread(c), 'oklab', 12);
-  b.onclick = () => {
+  const b = tile('', { stops: spread(c) }, true, () => {
     stop = 0;
     store.commit({ stops: spread(c) });
-  };
+  });
+  b.title = name;
+  b.setAttribute('aria-label', `${name} inks`);
   $('palettes').append(b);
+}
+for (const box of document.querySelectorAll('[data-tiles]')) {
+  const key = box.dataset.tiles;
+  for (const option of box.dataset.options.split(',')) {
+    const [raw, label] = option.split(':');
+    const value = raw === 'true' ? true : raw === 'false' ? false : raw;
+    box.append(tile(label, { [key]: value }, !box.classList.contains('two'), () => {
+      store.commit({ [key]: value });
+      if (value === 'radial') setTool('select');
+    }));
+  }
 }
 
 for (const el of document.querySelectorAll('[data-key]')) {
-  const read = () => ({
-    [el.dataset.key]: el.type === 'range' ? Number(el.value) : el.type === 'checkbox' ? el.checked : el.value,
-  });
+  const read = () => ({ [el.dataset.key]: el.type === 'range' ? Number(el.value) : el.value });
   el.addEventListener('input', () => store.set(read()));
-  el.addEventListener('change', () => {
-    store.commit(read());
-    if (el.dataset.key === 'mode' && el.value === 'radial') setTool('select');
-  });
+  el.addEventListener('change', () => store.commit(read()));
+  if (el.type === 'range') {
+    el.title = 'Double-click to reset';
+    el.addEventListener('dblclick', () => store.commit({ [el.dataset.key]: defaults()[el.dataset.key] }));
+  }
+}
+
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+function showTab(name, focus) {
+  for (const t of tabs) {
+    const on = t.id === `tab-${name}`;
+    t.setAttribute('aria-selected', on);
+    t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute('aria-controls')).hidden = !on;
+    if (on && focus) t.focus();
+  }
+  drawTiles();
+}
+tabs.forEach((t, i) => {
+  t.onclick = () => showTab(t.id.slice(4));
+  t.onkeydown = (e) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (by) showTab(tabs[(i + by + tabs.length) % tabs.length].id.slice(4), true);
+  };
+});
+
+const SIZES = [['Square', 1200, 1200], ['Portrait', 1080, 1350], ['Story', 1080, 1920], ['Wide', 1920, 1080], ['A4 print', 2480, 3508], ['A3 print', 3508, 4961]];
+for (const [name, w, h] of SIZES) {
+  const b = document.createElement('button');
+  const i = document.createElement('i');
+  const k = 40 / Math.max(w, h);
+  i.style.width = `${w * k}px`;
+  i.style.height = `${h * k}px`;
+  b.className = 'ratio';
+  b.dataset.size = `${w}x${h}`;
+  b.append(i, name);
+  b.onclick = () => resize(w, h);
+  $('sizes').append(b);
 }
 
 function resize(w, h) {
@@ -549,7 +645,6 @@ function resize(w, h) {
     shapes: s.shapes.map((x) => mapShape(x, (p, q) => [(p - s.w / 2) * k + w / 2, (q - s.h / 2) * k + h / 2])),
   });
 }
-$('preset').onchange = (e) => e.target.value && resize(...e.target.value.split('x').map(Number));
 $('width').onchange = () => resize(Number($('width').value), store.state.h);
 $('height').onchange = () => resize(store.state.w, Number($('height').value));
 $('clear').onclick = () => store.commit({ shapes: [] });
@@ -581,7 +676,7 @@ $('textDialog').addEventListener('close', () => {
 $('addFile').onclick = () => $('file').click();
 $('open').onclick = () => $('file').click();
 $('file').onchange = (e) => {
-  if (e.target.files[0]) openFile(e.target.files[0]);
+  if (e.target.files[0]) openFile(e.target.files[0], false);
   e.target.value = '';
 };
 addEventListener('dragover', (e) => e.preventDefault());
@@ -590,7 +685,64 @@ addEventListener('drop', (e) => {
   if (e.dataTransfer.files[0] && !busy) openFile(e.dataTransfer.files[0]);
 });
 
-async function openFile(file) {
+// ---------------------------------------------------------------- portraits
+
+const BUSTS = [ // file, name, where the face sits in the photo
+  ['alexander', 'Alexander the Great', [0.52, 0.42]],
+  ['gallus', 'Cornelius Gallus', [0.56, 0.42]],
+  ['general', 'Greek general', [0.5, 0.48]],
+  ['woman', 'Head of a woman', [0.5, 0.42]],
+  ['philosopher', 'Philosopher', [0.5, 0.47]],
+  ['goddess', 'Goddess', [0.48, 0.45]],
+];
+
+async function addPhoto(photo, face) {
+  if (!(await loadPhoto(photo))) return toast('That photo could not be read.');
+  const [photoX, photoY] = face ?? [0.5, 0.45];
+  setTool('select');
+  $('hint').textContent = 'Drag the face to move it. Your lines run behind it.';
+  $('hint').classList.remove('gone');
+  store.commit({ photo, photoX, photoY, zoom: face ? zoomFor({ ...store.state, photo }, 0.62) : 100 });
+}
+for (const [file, name, face] of BUSTS) {
+  const b = document.createElement('button');
+  const img = new Image();
+  img.loading = 'lazy';
+  img.alt = name;
+  img.src = `busts/${file}.jpg`;
+  b.title = name;
+  b.append(img);
+  b.onclick = async () => {
+    try {
+      const full = new Image();
+      full.src = img.src;
+      await full.decode();
+      b.photo ??= packPhoto(await createImageBitmap(full));
+      await addPhoto(b.photo, face);
+    } catch {
+      toast('That bust could not be loaded.');
+    }
+  };
+  $('busts').append(b);
+}
+$('addPhoto').onclick = () => showTab('photo', true);
+$('pickPhoto').onclick = () => $('photoFile').click();
+$('dropPhoto').onclick = () => store.commit({ photo: '' });
+$('photoFile').onchange = (e) => {
+  if (e.target.files[0]) openFile(e.target.files[0], true);
+  e.target.value = '';
+};
+whenPhotoReady((photo, src) => {
+  if (src !== store.state.photo) return;
+  if (!photo) {
+    toast('The photo in this project is damaged, so it was left out.');
+    return store.commit({ photo: '' });
+  }
+  changed(true);
+});
+
+/** Pictures become traced lines, or a portrait when asked for or dropped on the Photo tab. */
+async function openFile(file, portrait = !$('pane-photo').hidden) {
   try {
     if (file.size > 30e6) throw new Error('That file is over 30 MB.');
     if (/\.json$/i.test(file.name)) {
@@ -608,7 +760,8 @@ async function openFile(file) {
       const img = await createImageBitmap(file).catch(() => {
         throw new Error('That file is not an image, SVG or project.');
       });
-      addShape(traceImage(img), 1);
+      if (portrait) await addPhoto(packPhoto(img));
+      else addShape(traceImage(img), 1);
       img.close();
     }
   } catch (e) {
@@ -624,7 +777,9 @@ async function exporting(button, label, work) {
   busy = true;
   const text = button.textContent;
   button.textContent = label;
+  renderer.draft = false;
   try {
+    await loadPhoto(store.state.photo);
     await work();
   } catch (e) {
     console.error(e);
@@ -660,9 +815,10 @@ $('video').onclick = () => {
 $('save').onclick = () => download(projectFile(store.state), 'whydoibother.json');
 $('share').onclick = async () => {
   try {
-    const url = `${location.origin}${location.pathname}#z=${await encodeLink(store.state)}`;
+    const url = `${location.origin}${location.pathname}#z=${await encodeLink(await lightCopy(store.state))}`;
     await navigator.clipboard.writeText(url);
-    toast(url.length > 8000 ? 'Link copied. It is long, so some apps may cut it off.' : 'Link copied. It holds the whole project.');
+    if (store.state.photo) toast('Link copied. It contains a small copy of the photo, so it is long.');
+    else toast(url.length > 8000 ? 'Link copied. It is long, so some apps may cut it off.' : 'Link copied. It holds the whole project.');
   } catch {
     toast('The link could not be copied. Save the project instead.');
   }
@@ -722,6 +878,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     askText();
   } else if (key === 'i') $('file').click();
+  else if (key === 'p') showTab('photo', true);
   else if (key === 's') inspire();
   else if (key === 'c') shuffle();
   else if (key === 'delete' || key === 'backspace') removeSelected();
@@ -754,11 +911,34 @@ async function load() {
   return fresh();
 }
 
+// One tooltip for the tool rail, outside it so nothing clips it.
+const tip = document.createElement('div');
+tip.className = 'tip';
+tip.hidden = true;
+document.body.append(tip);
+for (const b of document.querySelectorAll('[data-tip]')) {
+  const show = () => {
+    const box = b.getBoundingClientRect();
+    const key = document.createElement('b');
+    key.textContent = b.dataset.keyHint;
+    tip.replaceChildren(b.dataset.tip, key);
+    tip.style.left = `${box.right + 10}px`;
+    tip.style.top = `${box.top + 5}px`;
+    tip.hidden = false;
+  };
+  b.addEventListener('pointerenter', show);
+  b.addEventListener('focus', () => b.matches(':focus-visible') && show());
+  for (const off of ['pointerleave', 'blur', 'click']) b.addEventListener(off, () => (tip.hidden = true));
+}
+
+narrow.addEventListener('change', syncStops);
+showTab('colour');
 setTool('draw');
 new ResizeObserver(layout).observe(stage);
 const start = await load();
 store.state = store.saved = start;
 changed(false);
+drawTiles();
 addEventListener('hashchange', async () => {
   if (location.hash.startsWith('#z=')) store.commit(await load());
 });

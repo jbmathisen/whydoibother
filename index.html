@@ -3,128 +3,172 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; media-src blob:; base-uri 'none'; form-action 'none'">
 <title>Why do I bother</title>
 <meta name="description" content="Draw lines, bend gradients. A free browser tool for gradient art, riso plates and looping video.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="app">
+<div class="rail" role="toolbar" aria-label="Drawing tools">
+  <button data-tool="select" data-tip="Select and move" data-key-hint="V" aria-label="Select and move"><svg viewBox="0 0 20 20"><path d="M5 3l11 7-5 1.2L8.5 16z"/></svg></button>
+  <button data-tool="draw" data-tip="Draw freehand" data-key-hint="D" aria-label="Draw freehand"><svg viewBox="0 0 20 20"><path d="M2.5 13c3-9 5-9 6-4s3 6 9-3"/></svg></button>
+  <button data-tool="line" data-tip="Straight line" data-key-hint="L" aria-label="Straight line"><svg viewBox="0 0 20 20"><path d="M4 16L16 4"/></svg></button>
+  <button data-tool="ellipse" data-tip="Ellipse" data-key-hint="O" aria-label="Ellipse"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/></svg></button>
+  <button data-tool="rect" data-tip="Rectangle" data-key-hint="R" aria-label="Rectangle"><svg viewBox="0 0 20 20"><path d="M4 5h12v10H4z"/></svg></button>
+  <button id="addText" data-tip="Add text" data-key-hint="T" aria-label="Add text"><svg viewBox="0 0 20 20"><path d="M4 5h12M10 5v11"/></svg></button>
+  <button id="addFile" data-tip="Trace an SVG or image" data-key-hint="I" aria-label="Trace an SVG or image"><svg viewBox="0 0 20 20"><path d="M3.5 4.5h13v11h-13zM4 14l4-4 3 3 2-2 3 3"/></svg></button>
+  <button id="addPhoto" data-tip="Portrait from a photo" data-key-hint="P" aria-label="Portrait from a photo"><svg viewBox="0 0 20 20"><circle cx="10" cy="7" r="3.5"/><path d="M3.5 17c.5-4 3-5.5 6.5-5.5s6 1.5 6.5 5.5"/></svg></button>
+  <span class="gap"></span>
+  <button id="undo" data-tip="Undo" data-key-hint="Ctrl Z" aria-label="Undo"><svg viewBox="0 0 20 20"><path d="M7 4L3.5 7.5 7 11M4 7.5h7.5a4 4 0 010 8H8"/></svg></button>
+  <button id="redo" data-tip="Redo" data-key-hint="Ctrl Shift Z" aria-label="Redo"><svg viewBox="0 0 20 20"><path d="M13 4l3.5 3.5L13 11M16 7.5H8.5a4 4 0 000 8H12"/></svg></button>
+  <button id="remove" data-tip="Delete selected line" data-key-hint="Del" aria-label="Delete selected line"><svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.6L14 6"/></svg></button>
+</div>
+
 <main class="stage" id="stage">
   <div class="art" id="art">
     <canvas id="canvas" role="img" aria-label="Your gradient artwork"></canvas>
     <svg id="overlay" aria-hidden="true"></svg>
   </div>
-  <p class="hint" id="hint">Draw anywhere. Every line restarts the gradient.</p>
-  <div class="tools" role="toolbar" aria-label="Drawing tools">
-    <button data-tool="select" title="Select and move (V)" aria-label="Select and move"><svg viewBox="0 0 20 20"><path d="M5 3l11 7-5 1.2L8.5 16z"/></svg></button>
-    <button data-tool="draw" title="Draw freehand (D)" aria-label="Draw freehand"><svg viewBox="0 0 20 20"><path d="M2.5 13c3-9 5-9 6-4s3 6 9-3"/></svg></button>
-    <button data-tool="line" title="Line (L)" aria-label="Line"><svg viewBox="0 0 20 20"><path d="M4 16L16 4"/></svg></button>
-    <button data-tool="ellipse" title="Ellipse (O)" aria-label="Ellipse"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/></svg></button>
-    <button data-tool="rect" title="Rectangle (R)" aria-label="Rectangle"><svg viewBox="0 0 20 20"><path d="M4 5h12v10H4z"/></svg></button>
-    <button id="addText" title="Add text (T)" aria-label="Add text"><svg viewBox="0 0 20 20"><path d="M4 5h12M10 5v11"/></svg></button>
-    <button id="addFile" title="Trace an SVG or image (I)" aria-label="Trace an SVG or image"><svg viewBox="0 0 20 20"><path d="M3.5 4.5h13v11h-13zM4 14l4-4 3 3 2-2 3 3"/></svg></button>
-    <span class="gap"></span>
-    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 20 20"><path d="M7 4L3.5 7.5 7 11M4 7.5h7.5a4 4 0 010 8H8"/></svg></button>
-    <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 20 20"><path d="M13 4l3.5 3.5L13 11M16 7.5H8.5a4 4 0 000 8H12"/></svg></button>
-    <button id="remove" title="Delete selected line (Delete)" aria-label="Delete selected line"><svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.6L14 6"/></svg></button>
+  <p class="hint" id="hint">Draw a line. The gradient starts over wherever you cross it.</p>
+  <div class="under-art" id="underArt">
+    <button id="sizeButton" class="quiet" popovertarget="sizeMenu" aria-label="Canvas size"></button>
+    <button id="play" class="quiet"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="i-play" d="M6 4l10 6-10 6z"/><path class="i-stop" d="M5.5 5.5h9v9h-9z"/></svg><span>Play</span></button>
+    <button id="surprise" class="quiet"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h3l7 8h4M3 14h3l2-2.3M11 8.3L13 6h4M15 4l2 2-2 2M15 12l2 2-2 2"/></svg><span>Surprise me</span></button>
   </div>
 </main>
 
+<div class="duct" id="ramp" role="group" aria-label="Gradient colours"><div class="ink" id="bar" title="Click to add a colour"></div></div>
+
 <aside class="panel" aria-label="Settings">
+  <h1>why do i bother</h1>
+  <div class="tabs" role="tablist" aria-label="Settings">
+    <button role="tab" id="tab-colour" aria-controls="pane-colour">Colour</button>
+    <button role="tab" id="tab-shape" aria-controls="pane-shape">Shape</button>
+    <button role="tab" id="tab-photo" aria-controls="pane-photo">Photo</button>
+    <button role="tab" id="tab-print" aria-controls="pane-print">Print</button>
+    <button role="tab" id="tab-motion" aria-controls="pane-motion">Motion</button>
+  </div>
+
   <div class="scroll">
-    <h1 aria-label="Why do I bother"><canvas id="logo" width="592" height="120" aria-hidden="true"></canvas></h1>
-
-    <button id="surprise" class="wide" title="New random picture (S)">Surprise me</button>
-
-    <section>
-      <div class="head"><h2>Colour</h2><button id="shuffle" class="text" title="New random colours (C)">Shuffle colours</button></div>
-      <div class="ramp" id="ramp"><div class="bar" id="bar" title="Click to add a colour"></div></div>
-      <div class="row stop">
+    <section role="tabpanel" id="pane-colour" aria-labelledby="tab-colour">
+      <div class="swatch">
         <input type="color" id="stopColor" aria-label="Selected colour">
-        <input type="text" id="stopHex" maxlength="7" spellcheck="false" aria-label="Selected colour as hex">
-        <button id="stopFlip" class="text">Reverse</button>
-        <button id="stopRemove" class="text">Remove</button>
+        <div>
+          <label for="stopHex" id="stopName">Colour 1</label>
+          <input type="text" id="stopHex" maxlength="7" spellcheck="false">
+        </div>
+        <button id="stopRemove" class="link">Remove</button>
       </div>
-      <div class="palettes" id="palettes"></div>
-      <label class="row">Blend
+      <p class="note">Click the ink strip to add a colour. Drag its tabs to move one.</p>
+      <div class="buttons"><button id="shuffle">Shuffle colours</button><button id="stopFlip">Reverse</button></div>
+      <h2>Your picture in other inks</h2>
+      <div class="tiles inks" id="palettes"></div>
+      <label class="row">Blending
         <select data-key="space"><option value="oklab">Smooth</option><option value="oklch">Vivid</option><option value="srgb">Classic RGB</option></select>
       </label>
     </section>
 
-    <section>
-      <h2>Gradient</h2>
-      <div class="seg" role="radiogroup" aria-label="Gradient shape">
-        <label><input type="radio" name="mode" value="linear" data-key="mode">Straight</label>
-        <label><input type="radio" name="mode" value="radial" data-key="mode">Rays</label>
-      </div>
-      <div class="seg" role="radiogroup" aria-label="What happens at a line">
-        <label><input type="radio" name="fold" value="restart" data-key="fold">Restart at line</label>
-        <label><input type="radio" name="fold" value="mirror" data-key="fold">Fold at line</label>
-      </div>
+    <section role="tabpanel" id="pane-shape" aria-labelledby="tab-shape">
+      <h2>Gradient runs</h2>
+      <div class="tiles two" data-tiles="mode" data-options="linear:Straight,radial:In rays"></div>
+      <p class="note" data-when="radial">Drag the cross on the picture to move the centre.</p>
       <div data-when="linear"><label class="range">Angle <output></output><input type="range" min="-180" max="180" step="1" data-key="angle" data-unit="°"></label></div>
-      <p class="note" data-when="radial">Drag the cross on the canvas to move the centre.</p>
+      <h2>At each line</h2>
+      <div class="tiles two" data-tiles="fold" data-options="restart:Start over,mirror:Fold back"></div>
       <label class="range">Balance <output></output><input type="range" min="-100" max="100" data-key="bias"></label>
       <label class="range">Repeats <output></output><input type="range" min="1" max="12" data-key="repeats" data-unit="×"></label>
       <label class="range">Steps <output></output><input type="range" min="0" max="16" data-key="steps" data-zero="Smooth"></label>
-      <label class="row">Symmetry
-        <select data-key="sym"><option value="none">Off</option><option value="x">Left and right</option><option value="y">Top and bottom</option><option value="xy">All four corners</option><option value="r2">Turn × 2</option><option value="r3">Turn × 3</option><option value="r4">Turn × 4</option><option value="r5">Turn × 5</option><option value="r6">Turn × 6</option><option value="r8">Turn × 8</option></select>
-      </label>
+      <h2>Symmetry</h2>
+      <div class="tiles" data-tiles="sym" data-options="none:Off,x:Sides,y:Ends,xy:Corners,r2:Turn 2,r3:Turn 3,r4:Turn 4,r5:Turn 5,r6:Turn 6,r8:Turn 8"></div>
     </section>
 
-    <section>
-      <h2>Print</h2>
-      <label class="range">Grain <output></output><input type="range" min="0" max="100" data-key="grain" data-zero="Off"></label>
-      <label class="range">Grain size <output></output><input type="range" min="1" max="8" step="0.5" data-key="grainSize" data-unit=" px"></label>
-      <label class="row check">Overprint inks <input type="checkbox" data-key="overprint"></label>
+    <section role="tabpanel" id="pane-photo" aria-labelledby="tab-photo">
+      <h2>Portrait from a photo</h2>
+      <div class="busts" id="busts"></div>
+      <div class="buttons"><button id="pickPhoto">Use your photo</button><button id="dropPhoto">Remove photo</button></div>
+      <p class="note" data-when="nophoto">Turns a face into a few shapes of light and shadow. Your lines carry on behind it. Photos are not uploaded.</p>
+      <div data-when="photo">
+        <h2>Draw it with</h2>
+        <div class="tiles four" data-tiles="style" data-options="contours:Contours,planes:Planes,flat:Flat,lines:Lines"></div>
+        <h2>Highs and lows</h2>
+        <label class="range">Simplify <output></output><input type="range" min="0" max="100" data-key="simplify"></label>
+        <div data-when="levels"><label class="range">Levels <output></output><input type="range" min="2" max="16" data-key="levels"></label></div>
+        <label class="range">Features <output></output><input type="range" min="0" max="100" data-key="detail"></label>
+        <div data-when="shade"><label class="range">Shading <output></output><input type="range" min="0" max="100" data-key="shade"></label></div>
+        <div data-when="lines">
+          <label class="range">Lines <output></output><input type="range" min="8" max="160" data-key="lines"></label>
+          <label class="range">Relief <output></output><input type="range" min="0" max="100" data-key="relief"></label>
+        </div>
+        <label class="range">Close-up <output></output><input type="range" min="100" max="350" data-key="zoom" data-unit="%"></label>
+        <p class="note">With the Select tool, drag the face to move it.</p>
+        <div class="tiles two" data-tiles="negative" data-options="false:Positive,true:Negative"></div>
+        <h2>Backdrop</h2>
+        <div class="tiles two" data-tiles="cutout" data-options="true:Cut out,false:Whole photo"></div>
+        <div data-when="cutout">
+          <div class="tiles two" data-tiles="behind" data-options="art:Your lines,plain:One ink"></div>
+          <label class="range">Tone <output></output><input type="range" min="0" max="100" data-key="backdrop"></label>
+        </div>
+      </div>
+    </section>
+
+    <section role="tabpanel" id="pane-print" aria-labelledby="tab-print">
+      <h2>Grain</h2>
+      <label class="range">Amount <output></output><input type="range" min="0" max="100" data-key="grain" data-zero="Off"></label>
+      <label class="range">Size <output></output><input type="range" min="1" max="8" step="0.5" data-key="grainSize" data-unit=" px"></label>
+      <h2>Inks</h2>
+      <div class="tiles two" data-tiles="overprint" data-options="false:Blended,true:Overprinted"></div>
       <div data-when="overprint">
         <label class="row">Paper <input type="color" data-key="paper"></label>
         <label class="range">Misprint <output></output><input type="range" min="0" max="40" data-key="shift" data-unit=" px" data-zero="Off"></label>
       </div>
+      <p class="note">Overprinting multiplies the inks on paper, like a riso. Export has a plate for each colour.</p>
     </section>
 
-    <section>
-      <div class="head"><h2>Motion</h2><button id="play" class="text" title="Play or stop (Space)">Play</button></div>
+    <section role="tabpanel" id="pane-motion" aria-labelledby="tab-motion">
+      <h2>Movement</h2>
       <label class="range">Flow <output></output><input type="range" min="0" max="4" data-key="flow" data-zero="Off"></label>
       <label class="range">Wobble <output></output><input type="range" min="0" max="100" data-key="wobble" data-zero="Off"></label>
       <div data-when="linear"><label class="range">Sway <output></output><input type="range" min="0" max="90" data-key="sway" data-unit="°" data-zero="Off"></label></div>
       <label class="range">Loop length <output></output><input type="range" min="2" max="20" data-key="secs" data-unit=" s"></label>
+      <p class="note">Press Play under the picture. Every setting loops without a jump.</p>
     </section>
 
-    <section>
-      <h2>Canvas</h2>
-      <label class="row">Size
-        <select id="preset"><option value="">Custom</option><option value="1200x1200">Square</option><option value="1080x1350">Portrait post</option><option value="1080x1920">Phone / story</option><option value="1920x1080">Widescreen</option><option value="2480x3508">A4 at 300 dpi</option><option value="3508x4961">A3 at 300 dpi</option></select>
-      </label>
-      <div class="row size">
-        <input type="number" id="width" min="64" max="8000" aria-label="Width in pixels"><span>×</span><input type="number" id="height" min="64" max="8000" aria-label="Height in pixels">
-        <button id="clear" class="text">Clear lines</button>
-      </div>
-      <div class="row files"><button id="save" class="text">Save project</button><button id="open" class="text">Open project</button></div>
-    </section>
-
-    <footer>
-      <p>Idea and original build: <a href="https://gradientor.afterimage.cc/" target="_blank" rel="noopener">Gradientor</a> by Anatolii Grashchenko. I’m merely responding to the social media comments.</p>
-    </footer>
+    <p class="credit">Idea and original build: <a href="https://gradientor.afterimage.cc/" target="_blank" rel="noopener">Gradientor</a> by Anatolii Grashchenko. I’m merely responding to the social media comments.</p>
   </div>
 
-  <div class="export">
-    <div class="row">
-      <button id="png" class="primary">Download PNG</button>
-      <select id="scale" aria-label="PNG size"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
-    </div>
-    <div class="three"><button id="video">Video loop</button><button id="riso">Riso plates</button><button id="share">Copy link</button></div>
-  </div>
+  <div class="foot"><button id="exportButton" class="primary" popovertarget="exportMenu">Export and share</button></div>
 </aside>
+
+<div id="sizeMenu" class="menu" popover>
+  <h2>Canvas size</h2>
+  <div class="sizes" id="sizes"></div>
+  <div class="row size">
+    <input type="number" id="width" min="64" max="8000" aria-label="Width in pixels"><span>×</span><input type="number" id="height" min="64" max="8000" aria-label="Height in pixels"><span>px</span>
+  </div>
+  <button id="clear" class="link">Clear all lines</button>
+</div>
+
+<div id="exportMenu" class="menu" popover>
+  <h2>Picture</h2>
+  <div class="row"><button id="png" class="primary">Download PNG</button>
+    <select id="scale" aria-label="PNG size"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+  <div class="buttons"><button id="video">Video loop</button><button id="riso">Riso plates</button></div>
+  <h2>Project</h2>
+  <button id="share">Copy link to this project</button>
+  <div class="buttons"><button id="save">Save file</button><button id="open">Open file</button></div>
+</div>
 
 <dialog id="textDialog">
   <form method="dialog" id="textForm">
-    <label for="textValue">Text</label>
+    <label for="textValue">Text to trace</label>
     <textarea id="textValue" rows="2" maxlength="80"></textarea>
     <label class="row">Font <select id="textFont"><option value="sans">Heavy sans</option><option value="condensed">Condensed</option><option value="serif">Serif</option><option value="mono">Mono</option></select></label>
     <div class="row end"><button value="cancel" formnovalidate>Cancel</button><button value="add" class="primary">Add text</button></div>
   </form>
 </dialog>
+<input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="file" accept=".svg,.json,image/*" hidden>
 <div class="toast" id="toast" role="status"></div>
 <noscript>This tool needs JavaScript.</noscript>

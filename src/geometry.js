@@ -207,7 +207,7 @@ export const MAX_CROSSINGS = 1023;
 
 /**
  * For each scanline, the sorted places where a line cuts it.
- * Row layout is [count, 0] then [v, dv/du] pairs, uploaded straight to the GPU.
+ * Row layout is [count, lines already passed before the canvas starts] then [v, dv/du] pairs, uploaded straight to the GPU.
  * The slope lets the shader place edges exactly between scanlines.
  */
 export function buildCrossings(lines, frame, rows, reuse) {
@@ -224,13 +224,15 @@ export function buildCrossings(lines, frame, rows, reuse) {
 
 function fill(lines, fr, rows, cols, data) {
   const stride = cols * 2;
-  for (let r = 0; r < rows; r++) data[r * stride] = 0;
+  for (let r = 0; r < rows; r++) data[r * stride] = data[r * stride + 1] = 0;
   const du = fr.uLen / rows;
   let max = 0;
 
   const insert = (r, v, slope) => {
-    if (!(v > fr.v0 && v < fr.v1)) return;
     const base = r * stride;
+    // Still counted, so folding stays in step where a line slides off the edge.
+    if (v <= fr.v0) data[base + 1]++;
+    if (!(v > fr.v0 && v < fr.v1)) return;
     const n = data[base];
     if (n + 1 > max) max = n + 1;
     if (n + 1 >= cols) return;
@@ -255,13 +257,13 @@ function fill(lines, fr, rows, cols, data) {
         const cross = ax * by - ay * bx;
         if (Math.abs(cross) < 1e-9) continue;
         const [sx, sy, ex, ey] = cross > 0 ? [ax, ay, bx, by] : [bx, by, ax, ay];
-        const from = Math.atan2(sy, sx);
-        const sweep = Math.atan2(Math.abs(cross), ax * bx + ay * by);
         const len = Math.hypot(ex - sx, ey - sy);
         const dist = Math.abs(cross) / len; // origin to the segment's line
         const phi = Math.atan2(-(ex - sx), ey - sy); // direction of that perpendicular
-        const first = Math.ceil(from / du - 0.5);
-        const stop = Math.ceil((from + sweep) / du - 0.5);
+        // Both segments at a vertex must round it to the same ray, or a ray slips through the gap.
+        const first = Math.ceil(Math.atan2(sy, sx) / du - 0.5);
+        let stop = Math.ceil(Math.atan2(ey, ex) / du - 0.5);
+        if (stop < first) stop += rows;
         for (let k = first; k < stop; k++) {
           const rel = (k + 0.5) * du - phi;
           const v = dist / Math.cos(rel);

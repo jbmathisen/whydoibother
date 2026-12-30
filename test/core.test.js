@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { crop } from '../src/portrait.js';
 import { buildCrossings, flatten, scanFrame, scenePolylines, simplify, symmetryMatrices } from '../src/geometry.js';
 import { hexToRgb, oklabToRgb, ramp, randomPalette, rgbToHex, rgbToOklab } from '../src/color.js';
 import { LIMITS, Store, decodeLink, defaults, encodeLink, sanitize } from '../src/state.js';
@@ -44,6 +45,21 @@ test('radial rays meet a surrounding square exactly once', () => {
     assert.equal(row(r).length, 1, `ray ${r}`);
     assert.ok(Math.abs(row(r)[0] - want) < 1e-3);
   }
+});
+
+test('no ray slips between two segments, whatever the ray count', () => {
+  const p = [];
+  for (let i = 0; i < 360; i++) p.push(50 + 30 * Math.cos((i * Math.PI) / 180), 50 + 30 * Math.sin((i * Math.PI) / 180));
+  for (let rows = 300; rows < 900; rows += 7) {
+    const row = scan({ mode: 'radial', shapes: [{ id: 1, subs: [{ p, c: 1, s: 0 }] }] }, rows);
+    for (let r = 0; r < rows; r++) assert.equal(row(r).length, 1, `ray ${r} of ${rows}`);
+  }
+});
+
+test('a line above the canvas is remembered so folds stay in step', () => {
+  const s = { ...defaults(), w: 100, h: 100, shapes: [line(0, -10, 100, 10)] };
+  const x = buildCrossings(scenePolylines(s), scanFrame(s), 100);
+  for (let r = 0; r < 100; r++) assert.equal(x.data[r * x.cols * 2] + x.data[r * x.cols * 2 + 1], 1);
 });
 
 test('the crossing buffer grows for busy drawings', () => {
@@ -145,4 +161,26 @@ test('zip has a correct checksum and directory', () => {
   assert.equal(end.getUint32(0, true), 0x06054b50);
   assert.equal(end.getUint16(10, true), 2);
   assert.equal(new DataView(z.buffer, end.getUint32(16, true)).getUint32(0, true), 0x02014b50);
+});
+
+test('portrait settings survive a link; anything but a plain JPEG is refused', async () => {
+  const photo = `data:image/jpeg;base64,${'QUJD'.repeat(50)}`;
+  const back = await decodeLink(await encodeLink({ ...defaults(), photo, style: 'planes', cutout: false, negative: true, levels: 5 }));
+  assert.deepEqual([back.photo, back.style, back.cutout, back.negative, back.levels], [photo, 'planes', false, true, 5]);
+  for (const bad of ['https://x.test/a.jpg', 'data:image/svg+xml;base64,QUJD', `${photo}" onload="x`, 'data:image/jpeg;base64,' + 'A'.repeat(LIMITS.photo), 7]) {
+    assert.equal(sanitize({ photo: bad }).photo, '');
+  }
+  assert.equal(sanitize({}).cutout, true, 'older projects get the defaults');
+});
+
+test('the photo always covers the canvas, however it is moved or zoomed', () => {
+  for (const [w, h] of [[1200, 1200], [1080, 1920], [1920, 1080]]) {
+    for (const zoom of [100, 220, 350]) {
+      for (const at of [0, 0.5, 1]) {
+        const [x, y, cw, ch] = crop({ w: 700, h: 900 }, { w, h, zoom, photoX: at, photoY: 1 - at });
+        assert.ok(x >= 0 && y >= 0 && x + cw <= 1 + 1e-9 && y + ch <= 1 + 1e-9);
+        assert.ok(Math.abs((cw * 700) / (ch * 900) - w / h) < 1e-9, 'not stretched');
+      }
+    }
+  }
 });

@@ -93,11 +93,11 @@ export function ramp(stops, space, n = 1024) {
   return out;
 }
 
-export function cssRamp(stops, space, n = 24) {
+export function cssRamp(stops, space, n = 24, dir = '90deg') {
   const px = ramp(stops, space, n);
   const parts = [];
   for (let i = 0; i < n; i++) parts.push(`rgb(${px[i * 4]} ${px[i * 4 + 1]} ${px[i * 4 + 2]})`);
-  return `linear-gradient(90deg, ${parts.join(',')})`;
+  return `linear-gradient(${dir}, ${parts.join(',')})`;
 }
 
 export const PALETTES = [
@@ -131,4 +131,15 @@ export function randomPalette(count = 0, rnd = Math.random) {
     colors.push(rgbToHex(oklchToRgb(clamp01(L), C, h)));
   }
   return spread(flip ? colors.reverse() : colors);
+}
+
+/** Hue (degrees) and strength (0..1) of a palette's most colourful stop. Tints the interface. */
+export function paletteTint(stops) {
+  let best = [0, 0];
+  for (const { c } of stops) {
+    const [, a, b] = rgbToOklab(hexToRgb(c));
+    const chroma = Math.hypot(a, b);
+    if (chroma > best[1]) best = [(Math.atan2(b, a) * 180) / Math.PI, chroma];
+  }
+  return { hue: Math.round(best[0] + 360) % 360, strength: Math.min(1, best[1] / 0.12) };
 }
