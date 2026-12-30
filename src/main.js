@@ -36,7 +36,10 @@ const narrow = matchMedia('(max-width: 760px)');
 
 const store = new Store(defaults(), changed);
 const isBlank = (s) => !s.shapes.length && !s.photo;
-let lastPicture = null; // the picture from the previous visit
+// Untouched: no lines, no photo and every setting at its default. Canvas size does not count.
+const isClean = (s) => isBlank(s) && serialize(s) === serialize({ ...defaults(), w: s.w, h: s.h });
+const DRAW_HINT = $('hint').textContent;
+let lastPicture = null; // the picture from the previous visit, or the one just cleared
 
 // ---------------------------------------------------------------- drawing the screen
 
@@ -425,7 +428,9 @@ function syncPanel() {
   $('dropPhoto').disabled = !s.photo;
   for (const b of $('busts').children) b.setAttribute('aria-pressed', !!s.photo && b.photo === s.photo);
   $('clear').disabled = !s.shapes.length;
-  $('openLast').hidden = !lastPicture || !isBlank(s);
+  const clean = isClean(s);
+  $('startOver').hidden = clean;
+  $('openLast').hidden = !lastPicture || !clean;
   for (const b of document.querySelectorAll('[data-tiles] button')) {
     const [key, v] = Object.entries(b.patch)[0];
     b.setAttribute('aria-pressed', s[key] === v);
@@ -919,7 +924,21 @@ function readLast() {
   }
   return null;
 }
-$('openLast').onclick = () => store.commit(lastPicture);
+$('openLast').onclick = () => {
+  store.commit(lastPicture);
+  $('startOver').focus({ preventScroll: true });
+};
+$('startOver').onclick = () => {
+  const s = store.saved;
+  if (!isBlank(s)) lastPicture = s;
+  setPlaying(false);
+  stop = 0;
+  store.commit({ ...defaults(), w: s.w, h: s.h });
+  setTool('draw');
+  $('hint').textContent = DRAW_HINT;
+  $('hint').classList.remove('gone');
+  toast('Cleared. Undo brings it back.');
+};
 
 // One tooltip for the tool rail, outside it so nothing clips it.
 const tip = document.createElement('div');
