@@ -2,7 +2,11 @@
 
 Draw lines, bend gradients. Every line you draw restarts the gradient wherever it crosses, which turns a few strokes into dunes, moons and folded paper.
 
-![The app, showing waves and a circle cut out of a sunset gradient, with the gradient strip beside it](docs/screenshot.jpg)
+**[Try it at namepending.se/tools/wdib](https://namepending.se/tools/wdib/)**
+
+[![A preview of the walkthrough: lines restart a gradient, then a marble head is drawn in gradients, moves and changes colour](docs/walkthrough.webp)](docs/walkthrough.mp4)
+
+[Watch the 30-second walkthrough with sound](docs/walkthrough.mp4)
 
 ## Credit
 
